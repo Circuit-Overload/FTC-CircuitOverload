@@ -1,99 +1,82 @@
-// WORKS IN PERSON
+/* GO TO http://limelight.local:5801/ AND
+ONLY MAKE IT SEARCH FOR ONE APRIL TAG ON THE RIGHT
+HIVE, MAKE IT IDEALLY ONE IN THE MIDDLE SO THE TURRET
+CAN AIM TOWARDS THE MIDDLE THE ENTIRE TIME
+IF U DON'T DO THIS I WILL RAPE ABHI
+ */
+
 
 package org.firstinspires.ftc.teamcode;
 
+import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
+import com.qualcomm.robotcore.util.ElapsedTime;
 
-@com.qualcomm.robotcore.eventloop.opmode.Autonomous
-    public class Test extends LinearOpMode {
+@Autonomous
+public class Test extends LinearOpMode {
 
     Movement drive;
     Intake intake;
     Shooter shooter;
+    Limelight limelight;
+
+    // Tune these for your physical turret direction, step size, and alignment tolerance
+    private static final double TX_TOLERANCE_DEG = 1.0;
+    private static final double TURRET_STEP_DEG = 1.0;
+    private static final double TURRET_DIRECTION = -1.0; // flip to +1.0 if positive tx needs positive turret step
+    private static final double ALIGN_TIMEOUT_SEC = 4.0;
 
     @Override
     public void runOpMode() {
-        // Initialize all mechanism classes
         drive = new Movement(this);
         intake = new Intake(this);
         shooter = new Shooter(this);
+        limelight = new Limelight(this);
 
-        // Hardware mapping
         drive.hardwareMapMotors("motor_front_left", "motor_back_left", "motor_front_right", "motor_back_right");
         intake.hardwareMapMotor("motor_intake");
         shooter.hardwareMapShooters("motor_shooter");
         shooter.hardwareMapGate("servo_intake");
+        shooter.hardwareMapTurret("servo_turret");
+
+        // Pipeline 8 is AprilTags in your Limelight class
+        limelight.hardwareMapLimelight("limelight", 8);
 
         waitForStart();
 
         if (opModeIsActive()) {
-            path1();
+            alignTurretToAprilTagZero();
         }
     }
 
-    public void path1() {
+    public void alignTurretToAprilTagZero() {
+        ElapsedTime timer = new ElapsedTime();
+        timer.reset();
 
-        drive.turnDegrees(0.5, 90);
-        sleep(500);
-        drive.turnDegrees(0.5, 90);
+        while (opModeIsActive() && timer.seconds() < ALIGN_TIMEOUT_SEC) {
+            if (limelight.isTargetValid()) {
+                double tx = limelight.getTx();
 
+                if (Math.abs(tx) <= TX_TOLERANCE_DEG) {
+                    telemetry.addData("Turret", "Aligned at tx=%.2f deg (%.1f deg)", tx, shooter.getTurretAngleDegrees());
+                    telemetry.update();
+                    break;
+                }
 
+                // Move toward tx = 0 using your single-parameter moveTurret(speed) method
+                double directionSign = Math.signum(tx) * TURRET_DIRECTION;
+                shooter.moveTurret(directionSign * TURRET_STEP_DEG);
 
-        // 1. Move forward 1 inch, then shoot
-//        drive.driveStraightInches(0.5, 1.89); // forward 1 inch at start
-//        sleep(150);
-//        shooter.waitUntilAtSpeed(3.0); // spin up shooter (max 3.0s wait)
-//        intake.setPower(0.5); // feed balls into shooter
-//        shooter.gateForSeconds(2.0); // open gate for 2.0s to shoot
-//
-//        // 2. Move 2.5 more inches forward, then strafe left
-//        if (opModeIsActive()) {
-//            drive.driveStraightInches(0.5, 5); // 2.5 more inches forward after first shot
-//            sleep(150);
-//        }
-//        if (opModeIsActive()) {
-//            drive.strafeInches(0.5, -48.0); // TODO: tune left strafe distance (+ = left on your bot)
-//            sleep(200);
-//        }
-//
-//        // 3. Move back to intake
-//        if (opModeIsActive()) {
-//            intake.setPower(1.0); // full intake power to collect
-//            drive.driveStraightInches(0.5, -7.0); // TODO: tune backward distance (- = back)
-//            sleep(250);
-//        }
-//
-//        // 4. Go to the other side of the same alliance goal (~1 inch from wall) and shoot
-//        if (opModeIsActive()) {
-//            drive.turnDegreesIMU(0.5, 0.0, 3.0); // TODO: tune turn angle (+ clockwise, - counter-clockwise)
-//            sleep(150);
-//        }
-//        if (opModeIsActive()) {
-//            drive.driveStraightInches(0.5, 6);
-//            drive.strafeInches(0.5,12);
-//            drive.driveStraightInches(0.5, 48.0); // TODO: tune distance toward other side of alliance goal
-//            sleep(150);
-//        }
-//        if (opModeIsActive()) {
-//            drive.strafeInches(0.5, 0.0); // TODO: tune strafe so robot sits ~1 in from wall
-//            sleep(150);
-//        }
-//        if (opModeIsActive()) {
-//            drive.turnDegreesIMU(0.5, 180, 6.0);
-//            drive.strafeInches(0.5, -12);
-//            shooter.waitUntilAtSpeed(3.0); // spin up shooter before second shot
-//            intake.setPower(0.5); // feed balls into shooter
-//            shooter.gateForSeconds(2.0); // open gate for 2.0s to shoot
-//        }
-//
-//        // 5. Park and stop mechanisms
-//        if (opModeIsActive()) {
-//            drive.strafeInches(0.5, 35);
-//        }
-//
-//
-//        shooter.shooterStop();
-//        intake.stop();
-//        drive.stop();
+                telemetry.addData("Status", "Tracking AprilTag");
+                telemetry.addData("Turret Angle", "%.1f deg", shooter.getTurretAngleDegrees());
+            } else {
+                telemetry.addData("Status", "Waiting for valid AprilTag target...");
+            }
+
+            limelight.addTelemetry();
+            telemetry.update();
+            idle();
+        }
     }
 }
+

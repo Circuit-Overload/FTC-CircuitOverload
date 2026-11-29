@@ -113,12 +113,25 @@ public class Shooter {
         setTurretAngleDegrees(currentTurretDegrees + deltaDegrees);
     }
 
+    public void moveTurret(double speed) {
+        if (servo_turret == null) return;
+
+        double nextDegrees = Range.clip(
+                currentTurretDegrees + speed,
+                TURRET_MIN_DEGREES,
+                TURRET_MAX_DEGREES
+        );
+        currentTurretDegrees = nextDegrees;
+        servo_turret.setPosition(nextDegrees / SERVO_RANGE_DEGREES);
+    }
+
     /**
      * Centers the turret to its straight-ahead position.
      */
     public void centerTurret() {
         setTurretAngleDegrees(TURRET_CENTER_DEGREES);
     }
+
 
     public double getTurretAngleDegrees() {
         return currentTurretDegrees;
