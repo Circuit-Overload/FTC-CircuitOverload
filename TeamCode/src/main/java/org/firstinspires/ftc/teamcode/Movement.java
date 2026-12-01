@@ -28,6 +28,18 @@ public class Movement {
     // Conversion for strafing sideways
     private final double COUNTS_PER_INCH_STRAFE = COUNTS_PER_INCH_STRAIGHT * STRAFE_SLIP_MULTIPLIER;
 
+    // Odometry pose state (field coordinates in inches, heading in radians)
+    private double xInches = 0.0;
+    private double yInches = 0.0;
+    private double headingRad = 0.0;
+    private double headingOffsetRad = 0.0;
+
+    private int prevFL = 0;
+    private int prevFR = 0;
+    private int prevBL = 0;
+    private int prevBR = 0;
+    private boolean odometryInitialized = false;
+
     public LinearOpMode opMode;
     private IMU imu;
     private ElapsedTime runtime = new ElapsedTime();
@@ -54,11 +66,101 @@ public class Movement {
         motor_front_right.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
         motor_back_right.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
 
-        // IMU for turnDegreesIMU. Set LOGO/USB to how the hub is actually mounted.
+        // IMU for turnDegreesIMU and odometry heading. Set LOGO/USB to how the hub is actually mounted.
         imu = opMode.hardwareMap.get(IMU.class, "imu");
         imu.initialize(new IMU.Parameters(new RevHubOrientationOnRobot(
                 RevHubOrientationOnRobot.LogoFacingDirection.UP,
                 RevHubOrientationOnRobot.UsbFacingDirection.FORWARD)));
+    }
+
+    /**
+     * Initializes or resets the odometry pose (x, y in inches, heading in degrees).
+     */
+    public void setPose(double xInches, double yInches, double headingDegrees) {
+        this.xInches = xInches;
+        this.yInches = yInches;
+        double targetHeadingRad = Math.toRadians(headingDegrees);
+        double rawYawRad = imu.getRobotYawPitchRollAngles().getYaw(AngleUnit.RADIANS);
+        this.headingOffsetRad = AngleUnit.normalizeRadians(targetHeadingRad - rawYawRad);
+        this.headingRad = targetHeadingRad;
+
+        prevFL = motor_front_left.getCurrentPosition();
+        prevFR = motor_front_right.getCurrentPosition();
+        prevBL = motor_back_left.getCurrentPosition();
+        prevBR = motor_back_right.getCurrentPosition();
+        odometryInitialized = true;
+    }
+
+    /**
+     * Syncs previous encoder baselines without changing (x, y, heading).
+     * Call this right after resetting encoders or changing run modes if needed.
+     */
+    public void syncOdometryEncoders() {
+        prevFL = motor_front_left.getCurrentPosition();
+        prevFR = motor_front_right.getCurrentPosition();
+        prevBL = motor_back_left.getCurrentPosition();
+        prevBR = motor_back_right.getCurrentPosition();
+        odometryInitialized = true;
+    }
+
+    /**
+     * Updates robot (x, y, heading) from wheel encoder deltas and IMU yaw.
+     * Call this every loop iteration while moving.
+     */
+    public void updateOdometry() {
+        if (!odometryInitialized) {
+            setPose(xInches, yInches, Math.toDegrees(headingRad));
+            return;
+        }
+
+        int currFL = motor_front_left.getCurrentPosition();
+        int currFR = motor_front_right.getCurrentPosition();
+        int currBL = motor_back_left.getCurrentPosition();
+        int currBR = motor_back_right.getCurrentPosition();
+
+        int dFL = currFL - prevFL;
+        int dFR = currFR - prevFR;
+        int dBL = currBL - prevBL;
+        int dBR = currBR - prevBR;
+
+        prevFL = currFL;
+        prevFR = currFR;
+        prevBL = currBL;
+        prevBR = currBR;
+
+        // Robot-local displacement in inches (mecanum inverse-ish average)
+        double dForwardInches = ((dFL + dFR + dBL + dBR) / 4.0) / COUNTS_PER_INCH_STRAIGHT;
+        double dStrafeInches = ((dFL - dFR - dBL + dBR) / 4.0) / COUNTS_PER_INCH_STRAFE;
+
+        double rawYawRad = imu.getRobotYawPitchRollAngles().getYaw(AngleUnit.RADIANS);
+        double newHeadingRad = AngleUnit.normalizeRadians(rawYawRad + headingOffsetRad);
+        double avgHeadingRad = AngleUnit.normalizeRadians(headingRad + AngleUnit.normalizeRadians(newHeadingRad - headingRad) * 0.5);
+
+        // Rotate robot-frame (forward, strafe) into field-frame (x, y)
+        double cosH = Math.cos(avgHeadingRad);
+        double sinH = Math.sin(avgHeadingRad);
+
+        xInches += dForwardInches * cosH - dStrafeInches * sinH;
+        yInches += dForwardInches * sinH + dStrafeInches * cosH;
+        headingRad = newHeadingRad;
+    }
+
+    public double getXInches() {
+        return xInches;
+    }
+
+    public double getYInches() {
+        return yInches;
+    }
+
+    public double getHeadingDegrees() {
+        return Math.toDegrees(headingRad);
+    }
+
+    public void telemetryOdometry() {
+        opMode.telemetry.addData("Odo X (in)", "%.2f", xInches);
+        opMode.telemetry.addData("Odo Y (in)", "%.2f", yInches);
+        opMode.telemetry.addData("Odo Heading (deg)", "%.1f", getHeadingDegrees());
     }
 
     public void straight(double power) {
@@ -79,7 +181,9 @@ public class Movement {
         runtime.reset();
         while (opMode.opModeIsActive() && runtime.seconds() < seconds) {
             straight(power);
+            updateOdometry();
             opMode.telemetry.addData("Moving forward for:", "%.2f seconds", runtime.seconds());
+            telemetryOdometry();
             opMode.telemetry.update();
         }
         stop();
@@ -102,7 +206,9 @@ public class Movement {
         runtime.reset();
         while (opMode.opModeIsActive() && runtime.seconds() < seconds) {
             strafe(power);
+            updateOdometry();
             opMode.telemetry.addData("Strafing for:", "%.2f seconds", runtime.seconds());
+            telemetryOdometry();
             opMode.telemetry.update();
         }
         stop();
@@ -119,7 +225,9 @@ public class Movement {
         runtime.reset();
         while (opMode.opModeIsActive() && runtime.seconds() < seconds) {
             turn(power);
+            updateOdometry();
             opMode.telemetry.addData("Turning for:", "%.2f seconds", runtime.seconds());
+            telemetryOdometry();
             opMode.telemetry.update();
         }
         stop();
@@ -159,7 +267,9 @@ public class Movement {
     }
 
     public void driveForwardTicks(int ticks, double power) {
+        updateOdometry();
         setEncoderMode("STOP_AND_RESET_ENCODER");
+        syncOdometryEncoders();
 
         motor_front_right.setTargetPosition(ticks);
         motor_front_left.setTargetPosition(ticks);
@@ -174,17 +284,22 @@ public class Movement {
         motor_back_left.setPower(power);
 
         while (opMode.opModeIsActive() && (motor_front_left.isBusy() && motor_front_right.isBusy())) {
+            updateOdometry();
             opMode.telemetry.addData("Driving to target ticks", ticks);
+            telemetryOdometry();
             opMode.telemetry.update();
         }
 
         stop();
+        updateOdometry();
     }
 
     public void driveStraightInches(double power, double inches) {
+        updateOdometry();
         int targetTicks = (int) (Math.round(inches * COUNTS_PER_INCH_STRAIGHT));
 
         setEncoderMode("STOP_AND_RESET_ENCODER");
+        syncOdometryEncoders();
 
         motor_front_right.setTargetPosition(targetTicks);
         motor_front_left.setTargetPosition(targetTicks);
@@ -202,19 +317,23 @@ public class Movement {
                 (motor_front_left.isBusy() && motor_front_right.isBusy() &&
                         motor_back_left.isBusy() && motor_back_right.isBusy())) {
 
+            updateOdometry();
             opMode.telemetry.addData("Target Inches", inches);
             opMode.telemetry.addData("Current FL Ticks", motor_front_left.getCurrentPosition());
             opMode.telemetry.addData("Target Ticks", targetTicks);
+            telemetryOdometry();
             opMode.telemetry.update();
         }
 
         stop();
+        updateOdometry();
         setEncoderMode("RUN_USING_ENCODER");
+        syncOdometryEncoders();
     }
 
     public void turnDegrees(double power, double degrees) {
         if (opMode.opModeIsActive()) {
-            // Mecanum turn: wheel travel = angle (rad) * (track/2 + wheelbase/2)
+            updateOdometry();
             double turnRadius = (TRACK_WIDTH_INCHES + WHEELBASE_INCHES) / 2.0;
             double targetInches = Math.toRadians(degrees) * turnRadius * TURN_CALIBRATION;
             int targetTicks = (int) Math.round(targetInches * COUNTS_PER_INCH_STRAIGHT);
@@ -223,6 +342,7 @@ public class Movement {
             motor_back_left.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
             motor_front_right.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
             motor_back_right.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
+            syncOdometryEncoders();
 
             motor_front_left.setTargetPosition(targetTicks);
             motor_back_left.setTargetPosition(targetTicks);
@@ -242,18 +362,22 @@ public class Movement {
             while (opMode.opModeIsActive() &&
                     (motor_front_left.isBusy() || motor_back_left.isBusy() || motor_front_right.isBusy() || motor_back_right.isBusy())) {
 
+                updateOdometry();
                 opMode.telemetry.addData("Target Ticks", targetTicks);
                 opMode.telemetry.addData("LF Pos", motor_front_left.getCurrentPosition());
                 opMode.telemetry.addData("RF Pos", motor_front_right.getCurrentPosition());
+                telemetryOdometry();
                 opMode.telemetry.update();
             }
 
             stop();
+            updateOdometry();
 
             motor_front_left.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
             motor_back_left.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
             motor_front_right.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
             motor_back_right.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+            syncOdometryEncoders();
         }
     }
 
@@ -261,7 +385,10 @@ public class Movement {
      * IMU-based turn with smooth taper and brake stop to prevent end-of-turn shimmy.
      */
     public void turnDegreesIMU(double maxPower, double degrees, double timeoutS) {
+        updateOdometry();
         setEncoderMode("RUN_USING_ENCODER");
+        syncOdometryEncoders();
+
         double start = imu.getRobotYawPitchRollAngles().getYaw(AngleUnit.DEGREES);
         double target = AngleUnit.normalizeDegrees(start - degrees);
 
@@ -284,6 +411,7 @@ public class Movement {
 
             if (Math.abs(error) < 2.5) {
                 stop();
+                updateOdometry();
                 onTargetCount++;
                 if (onTargetCount >= 3) break;
                 opMode.idle();
@@ -294,30 +422,34 @@ public class Movement {
 
             double p = Range.clip((error * kp) + (dError * kd), -maxPower, maxPower);
 
-            // Only apply static-friction floor when still well outside the target window
             if (Math.abs(error) >= 10.0 && Math.abs(p) < 0.12) {
                 p = Math.copySign(0.12, p);
             }
 
             turn(p);
+            updateOdometry();
 
             opMode.telemetry.addData("IMU Turn Target", "%.1f", target);
             opMode.telemetry.addData("IMU Yaw", "%.1f", yaw);
             opMode.telemetry.addData("Error", "%.1f", error);
+            telemetryOdometry();
             opMode.telemetry.update();
             opMode.idle();
         }
         stop();
+        updateOdometry();
     }
 
     public void strafeInches(double power, double inches) {
         if (opMode.opModeIsActive()) {
+            updateOdometry();
             int targetTicks = (int) (inches * COUNTS_PER_INCH_STRAFE);
 
             motor_front_left.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
             motor_front_right.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
             motor_back_left.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
             motor_back_right.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
+            syncOdometryEncoders();
 
             motor_front_left.setTargetPosition(targetTicks);
             motor_front_right.setTargetPosition(-targetTicks);
@@ -338,39 +470,37 @@ public class Movement {
                     (motor_front_left.isBusy() || motor_front_right.isBusy() ||
                             motor_back_left.isBusy() || motor_back_right.isBusy())) {
 
+                updateOdometry();
                 opMode.telemetry.addData("Strafing Inches", inches);
                 opMode.telemetry.addData("FL Ticks", motor_front_left.getCurrentPosition());
                 opMode.telemetry.addData("FR Ticks", motor_front_right.getCurrentPosition());
+                telemetryOdometry();
                 opMode.telemetry.update();
             }
 
             stop();
+            updateOdometry();
 
             motor_front_left.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
             motor_front_right.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
             motor_back_left.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
             motor_back_right.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+            syncOdometryEncoders();
         }
     }
 
     public void diagonalForSeconds(double power, double angle, double seconds) {
         runtime.reset();
 
-        // Convert angle to radians
         double radians = Math.toRadians(angle);
-
-        // Calculate the vector components for mecanum wheels
-        // cos(angle) controls forward/backward, sin(angle) controls strafing left/right
         double forward = Math.cos(radians);
         double strafe = Math.sin(radians);
 
-        // Standard mecanum mixing formula for diagonal movement
         double frontLeftPower  = (forward + strafe) * power;
         double frontRightPower = (forward - strafe) * power;
         double backLeftPower   = (forward - strafe) * power;
         double backRightPower  = (forward + strafe) * power;
 
-        // Normalize powers so none exceed 1.0
         double max = Math.max(Math.max(Math.abs(frontLeftPower), Math.abs(frontRightPower)),
                 Math.max(Math.abs(backLeftPower), Math.abs(backRightPower)));
         if (max > 1.0) {
@@ -386,28 +516,26 @@ public class Movement {
             motor_back_left.setPower(backLeftPower);
             motor_back_right.setPower(backRightPower);
 
+            updateOdometry();
             opMode.telemetry.addData("Driving Diagonally, Angle:", angle);
             opMode.telemetry.addData("Time left:", "%.2f", seconds - runtime.seconds());
+            telemetryOdometry();
             opMode.telemetry.update();
         }
         stop();
+        updateOdometry();
     }
 
     /**
      * Drives diagonally using encoders for a precise number of inches at a specific angle.
-     *
-     * @param power  Overall speed/power
-     * @param angle  Angle in degrees (e.g., 45 for up-right, 135 for down-right)
-     * @param inches Distance to travel
      */
     public void driveDiagonalInches(double power, double angle, double inches) {
-
         if (!opMode.opModeIsActive()) return;
 
-        // Normalize inputs
+        updateOdometry();
         power = Math.abs(power);
         inches = Math.abs(inches);
-        angle = ((angle % 360) + 360) % 360;   // handles negative angles correctly
+        angle = ((angle % 360) + 360) % 360;
 
         if (power > 1.0) power = 1.0;
 
@@ -416,20 +544,15 @@ public class Movement {
             return;
         }
 
-        // Convert angle to radians
         double radians = Math.toRadians(angle);
-
-        // Calculate robot movement vector
         double forward = Math.cos(radians);
         double strafe = Math.sin(radians);
 
-        // Calculate mecanum wheel factors
         double fl = forward + strafe;
         double fr = forward - strafe;
         double bl = forward - strafe;
         double br = forward + strafe;
 
-        // Normalize wheel factors
         double max = Math.max(
                 Math.max(Math.abs(fl), Math.abs(fr)),
                 Math.max(Math.abs(bl), Math.abs(br))
@@ -442,36 +565,30 @@ public class Movement {
             br /= max;
         }
 
-        // Calculate signed travel components
         double forwardSigned = inches * forward * COUNTS_PER_INCH_STRAIGHT;
         double strafeSigned = inches * strafe * COUNTS_PER_INCH_STRAFE;
 
-        // Calculate individual wheel encoder targets
         int flTarget = (int) Math.round(forwardSigned + strafeSigned);
         int frTarget = (int) Math.round(forwardSigned - strafeSigned);
         int blTarget = (int) Math.round(forwardSigned - strafeSigned);
         int brTarget = (int) Math.round(forwardSigned + strafeSigned);
 
-        // 1. Reset encoders
         setEncoderMode("STOP_AND_RESET_ENCODER");
+        syncOdometryEncoders();
 
-        // 2. Set target positions (CRITICAL: Must be done before RUN_TO_POSITION)
         motor_front_left.setTargetPosition(flTarget);
         motor_front_right.setTargetPosition(frTarget);
         motor_back_left.setTargetPosition(blTarget);
         motor_back_right.setTargetPosition(brTarget);
 
-        // 3. Switch to RUN_TO_POSITION
         setEncoderMode("RUN_TO_POSITION");
 
-        // 4. Apply power with a minimum floor to prevent static friction stalls
         double minPower = 0.15;
         motor_front_left.setPower(Math.max(Math.abs(fl) * power, minPower));
         motor_front_right.setPower(Math.max(Math.abs(fr) * power, minPower));
         motor_back_left.setPower(Math.max(Math.abs(bl) * power, minPower));
         motor_back_right.setPower(Math.max(Math.abs(br) * power, minPower));
 
-        // Wait for motors to finish with a 10-second safety timeout
         long timeout = System.currentTimeMillis() + 10000;
 
         while (opMode.opModeIsActive()
@@ -481,37 +598,28 @@ public class Movement {
                 || motor_back_right.isBusy())
                 && System.currentTimeMillis() < timeout) {
 
+            updateOdometry();
             opMode.telemetry.addData("Angle", angle);
             opMode.telemetry.addData("Distance", inches);
-
             opMode.telemetry.addData("FL Target", flTarget);
             opMode.telemetry.addData("FL Current", motor_front_left.getCurrentPosition());
-
-            opMode.telemetry.addData("FR Target", frTarget);
-            opMode.telemetry.addData("FR Current", motor_front_right.getCurrentPosition());
-
-            opMode.telemetry.addData("BL Target", blTarget);
-            opMode.telemetry.addData("BL Current", motor_back_left.getCurrentPosition());
-
-            opMode.telemetry.addData("BR Target", brTarget);
-            opMode.telemetry.addData("BR Current", motor_back_right.getCurrentPosition());
-
+            telemetryOdometry();
             opMode.telemetry.update();
 
             opMode.idle();
         }
 
-        // Stop drivetrain
         stop();
-
-        // Restore normal encoder mode
+        updateOdometry();
         setEncoderMode("RUN_USING_ENCODER");
+        syncOdometryEncoders();
     }
+
     public void turnLeft() {
-        turnDegrees(0.4, -80);
+        turnDegreesIMU(0.4, -90, 3.0);
     }
 
     public void turnRight() {
-        turnDegrees(0.4, 80);
+        turnDegreesIMU(0.4, 90, 3.0);
     }
 }

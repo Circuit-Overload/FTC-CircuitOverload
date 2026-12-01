@@ -87,3 +87,17 @@ public class AutoRoute1 extends LinearOpMode {
         drive.stop();
     }
 }
+
+
+/*
+
+
+
+
+
+
+
+
+
+
+ */

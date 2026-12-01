@@ -1,3 +1,11 @@
+/*
+Shoot, collect balls on our side, go to other
+side, and shoot into hive with those balls, and
+park in parking spot
+
+*/
+
+
 package org.firstinspires.ftc.teamcode;
 
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
@@ -48,48 +56,22 @@ public class AutoRoute1New extends LinearOpMode {
         shooter.waitUntilAtSpeed(3.0);
         intake.setPower(1);
         shooter.gateForSeconds(2.0);
-        drive.driveStraightInches(0.5, -5);
-        sleep(200);
-        drive.turnDegreesIMU(0.5, 90, 3.0);
-        sleep(200);
-        drive.strafeInches(0.5, -8);
-        drive.strafeInches(0.1, 0.5);
-        //drive.turnDegreesIMU(0.5, -5, 3.0 );
-        drive.driveStraightInches(0.5, 48);
-        drive.strafeInches(0.5, 2);
-        sleep(200);
-        drive.driveStraightInches(0.5, -20);
-        sleep(200);
-        drive.strafeInches(0.5, 24);
-        sleep(200);
-        drive.turnDegreesIMU(0.5, 90, 3.0);
-        sleep(200);
-        drive.driveStraightInches(0.5, 72);
-        sleep(200);
-        drive.strafeInches(0.5, 24);
-        sleep(200);
-        drive.driveStraightInches(0.5, 26);
-        sleep(200);
+        drive.driveStraightInches(0.5, 12);
+        drive.strafeInches(0.5, -70);
+        drive.strafeInches(0.1, -2);
+        drive.driveStraightInches(0.5, -15);
+        drive.driveStraightInches(0.5, 15);
+        drive.strafeInches(0.5, 15);
+        drive.driveStraightInches(0.5, 93);
+        drive.turnLeft();
+        drive.driveStraightInches(0.5, -37);
+        drive.turnLeft();
+        drive.driveStraightInches(0.5, -30);
+        shooter.waitUntilAtSpeed(3.0);
         shooter.gateForSeconds(2.0);
-        //NEW CODE
-        drive.driveStraightInches(0.5, 3);
-        drive.turnDegreesIMU(0.5, 90, 3.0);
-        drive.strafeInches(0.5, -2);
+        drive.driveStraightInches(0.5, 24);
+        drive.strafeInches(0.5, 55);
 
-        for (int i = 0 ; i < 3 ; i++) {
-            drive.driveStraightInches(0.25, 5);
-            drive.driveStraightInches(0.25, -5);
-        }
-        // NEW CODE
-        intake.setPower(1);
-        drive.strafeInches(0.5, -6);
-
-        drive.driveStraightInches(0.5, 30);
-        drive.driveStraightInches(0.5, -1);
-        drive.strafeInches(0.5, -6);
-        // drive.strafeInches(0.5, -48);
-        shooter.shooterStop();
-        intake.stop();
     }
 
 }
