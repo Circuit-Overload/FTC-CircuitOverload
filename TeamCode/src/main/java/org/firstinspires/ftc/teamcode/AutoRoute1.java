@@ -1,15 +1,36 @@
-// WORKS IN PERSON
+/*
+Shoot, collect balls on our side, go to other
+side, and shoot into hive with those balls, and
+park in parking spot
+
+*/
+
 
 package org.firstinspires.ftc.teamcode;
 
+import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 
-@com.qualcomm.robotcore.eventloop.opmode.Autonomous
+@Autonomous
 public class AutoRoute1 extends LinearOpMode {
 
     Movement drive;
     Intake intake;
     Shooter shooter;
+
+    // TODO: Tune these values for the flower on the opposite side of your starting side
+    private static final double DRIVE_POWER = 0.5;
+    private static final double TURN_POWER = 0.5;
+    private static final double TURN_TIMEOUT_S = 3.0;
+    private static final double INTAKE_POWER = 1.0;
+
+    private static final double TURN_TO_OPPOSITE_FLOWER_DEG = 90.0; // TODO (+ clockwise, - counter-clockwise per turnDegreesIMU)
+    private static final double CROSS_TO_FLOWER_STRAIGHT_IN = 48.0; // TODO: distance across field toward opposite-side flower
+    private static final double CROSS_TO_FLOWER_STRAFE_IN = 0.0;   // TODO (+ right, - left)
+    private static final double FLOWER_SWEEP_IN = 12.0;            // TODO: forward push into flower while intaking
+
+    private static final double SHOOTER_SPINUP_TIMEOUT_S = 3.0;
+    private static final double GATE_OPEN_DURATION_S = 2.0;
 
     @Override
     public void runOpMode() {
@@ -32,72 +53,25 @@ public class AutoRoute1 extends LinearOpMode {
     }
 
     public void path1() {
-        // 1. Move forward and shoot first batch (keep working start)
-        drive.driveStraightInches(0.5, 1.89); // forward ~1.89 in at start
-        sleep(150);
-        shooter.waitUntilAtSpeed(3.0); // spin up shooter
-        intake.setPower(0.5); // feed balls into shooter
-        shooter.gateForSeconds(2.0); // open gate for 2.0s to shoot
-        if (!opModeIsActive()) return;
+        shooter.waitUntilAtSpeed(3.0);
+        intake.setPower(1);
+        shooter.gateForSeconds(2.0);
+        drive.driveStraightInches(0.5, 12);
+        drive.strafeInches(0.5, -70);
+        drive.strafeInches(0.1, -2);
+        drive.driveStraightInches(0.5, -15);
+        drive.driveStraightInches(0.5, 15);
+        drive.strafeInches(0.5, 15);
+        drive.driveStraightInches(0.5, 93);
+        drive.turnLeft();
+        drive.driveStraightInches(0.5, -37);
+        drive.turnLeft();
+        drive.driveStraightInches(0.5, -30);
+        shooter.waitUntilAtSpeed(3.0);
+        shooter.gateForSeconds(2.0);
+        drive.driveStraightInches(0.5, 24);
+        drive.strafeInches(0.5, 55);
 
-        // 2. Move forward, strafe, and intake balls (keep working intake sequence)
-        drive.driveStraightInches(0.5, 5); // move forward after first shot
-        sleep(150);
-        drive.strafeInches(0.5, -48.0); // strafe across to intake line
-        sleep(200);
-        intake.setPower(1.0); // full intake power to collect balls
-        drive.driveStraightInches(0.5, -7.0); // drive back to intake balls
-        sleep(250);
-        if (!opModeIsActive()) return;
-
-        // 3. Go 8 more inches forward toward the other side, turn 90 deg right (non-IMU), line up to shoot
-        intake.setPower(0.3); // gentle feed/hold while moving to shoot spot
-        drive.driveStraightInches(0.5, 6); // clear intake position
-        drive.strafeInches(0.5, 12); // line up before crossing
-        drive.driveStraightInches(0.5, 89.0); // +8 in added to 72.0 in so it reaches the other side
-        sleep(150);
-
-        drive.turnDegrees(0.4, -80); // 90 deg turn using encoders (no IMU)
-        drive.driveStraightInches(0.5, 33); // +8 in added to 72.0 in so it reaches th
-        drive.turnDegrees(0.4, -77); // 90 deg turn using encoders (
-        drive.strafeInches(0.5, -9);
-        drive.driveStraightInches(0.5, -27); // +8 in added to 72.0 in so it reaches t
-        sleep(150);
-
-
-        if (!opModeIsActive()) return;
-
-        // 4. Shoot from the new spot
-        shooter.waitUntilAtSpeed(3.0); // spin up shooter for second shot
-        intake.setPower(0.5); // feed collected balls into shooter
-        shooter.gateForSeconds(2.0); // open gate for 2.0s to shoot
-        sleep(150);
-        intake.stop();
-        shooter.shooterStop();
-        if (!opModeIsActive()) return;
-
-        // 5. Park and stop all mechanisms
-        drive.driveStraightInches(0.5, 27); // +8 in added to 72.0 in
-        drive.strafeInches(0.5, 50); // TODO: tune parking strafe distance
-        drive.driveStraightInches(0.5, 0.0); // +8 in added to 72.0 in so it reaches the other side
-        sleep(150);
-
-        shooter.shooterStop();
-        intake.stop();
-        drive.stop();
     }
+
 }
-
-
-/*
-
-
-
-
-
-
-
-
-
-
- */

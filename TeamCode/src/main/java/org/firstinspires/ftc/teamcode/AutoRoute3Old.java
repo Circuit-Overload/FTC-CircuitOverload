@@ -1,5 +1,6 @@
 /*
-Shoot, and stay on our side
+Shoot, and
+park in parking spot
 
 */
 
@@ -10,7 +11,7 @@ import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 
 @Autonomous
-public class AutoRoute4New extends LinearOpMode {
+public class AutoRoute3Old extends LinearOpMode {
 
     Movement drive;
     Intake intake;
@@ -46,17 +47,18 @@ public class AutoRoute4New extends LinearOpMode {
         waitForStart();
 
         if (opModeIsActive()) {
-            path4();
+            path3();
         }
     }
 
-    public void path4() {
+    public void path3() {
         shooter.waitUntilAtSpeed(3.0);
         intake.setPower(1);
         shooter.gateForSeconds(2.0);
         drive.driveStraightInches(0.5, 12);
-        drive.strafeInches(0.5, -70);
-
+        drive.strafeInches(0.5, -55);
+        drive.driveStraightInches(0.5, 93);
+        drive.strafeInches(0.5, -24);
 
     }
 

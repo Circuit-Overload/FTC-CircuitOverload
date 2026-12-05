@@ -1,7 +1,5 @@
 /*
-Shoot, collect balls on our side, go to other
-side, and shoot into hive with those balls, and
-park in parking spot
+Shoot, and stay on our side
 
 */
 
@@ -12,7 +10,7 @@ import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 
 @Autonomous
-public class AutoRoute2NewNew extends LinearOpMode {
+public class AutoRoute4Old extends LinearOpMode {
 
     Movement drive;
     Intake intake;
@@ -48,18 +46,16 @@ public class AutoRoute2NewNew extends LinearOpMode {
         waitForStart();
 
         if (opModeIsActive()) {
-            path1();
+            path4();
         }
     }
 
-    public void path1() {
-        sleep(15000);
-        shooter.waitUntilAtSpeed(5.0);
+    public void path4() {
+        shooter.waitUntilAtSpeed(3.0);
         intake.setPower(1);
         shooter.gateForSeconds(2.0);
-
-        drive.driveStraightInches(0.5, 17);
-        drive.strafeInches(0.5, 70);
+        drive.driveStraightInches(0.5, 12);
+        drive.strafeInches(0.5, -70);
 
 
     }
